@@ -1,0 +1,20 @@
+{
+  "name": "pi-extension-plan-graph",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Dependency graph planning extension for pi — models plans as DAGs mapped to Plane work items, with a full Plane REST API tool suite (27 tools)",
+  "keywords": ["pi-package", "plan-graph", "plane", "project-management", "dag", "dependency-graph"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/apollo/plan-graph"
+  },
+  "license": "MIT",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  }
+}
