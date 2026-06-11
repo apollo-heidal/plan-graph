@@ -8,8 +8,8 @@ Also adds a `/plan-graph` interactive TUI widget.
 ## Install
 
 ```bash
-pi install git:github.com/apollo/plan-graph          # globally
-pi install -l git:github.com/apollo/plan-graph        # project-local (recommended)
+pi install git:github.com/apollo-heidal/plan-graph          # globally
+pi install -l git:github.com/apollo-heidal/plan-graph        # project-local (recommended)
 ```
 
 ## Configuration
