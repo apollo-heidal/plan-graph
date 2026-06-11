@@ -6,7 +6,7 @@
   "keywords": ["pi-package", "plan-graph", "plane", "project-management", "dag", "dependency-graph"],
   "repository": {
     "type": "git",
-    "url": "https://github.com/apollo/plan-graph"
+    "url": "https://github.com/apollo-heidal/plan-graph"
   },
   "license": "MIT",
   "pi": {
