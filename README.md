@@ -2,7 +2,7 @@
 
 Models a plan as a Directed Acyclic Graph (DAG) mapped to work items, with a full Plane REST API tool suite.
 
-**27 tools total:** 17 Plane API tools + 10 dependency graph planning tools.
+**27 tools total:** 16 Plane API tools + 11 dependency graph planning tools.
 Also adds a `/plan-graph` interactive TUI widget.
 
 ## Install
@@ -22,7 +22,7 @@ export PLANE_BASE_URL=https://api.plane.so            # optional, for self-hoste
 
 ## Tools
 
-### Plane API (17 tools)
+### Plane API (16 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -43,7 +43,7 @@ export PLANE_BASE_URL=https://api.plane.so            # optional, for self-hoste
 | `plane_members` | List workspace members |
 | `plane_search_work_items` | Full-text search across work items |
 
-### Plan Graph (10 tools + 1 command)
+### Plan Graph (11 tools + 1 command)
 
 | Tool | Description |
 |------|-------------|
@@ -63,7 +63,7 @@ export PLANE_BASE_URL=https://api.plane.so            # optional, for self-hoste
 ## Architecture
 
 ```
-plane.ts   — Plane REST API client (config, HTTP helpers, high-level functions, 17 tools)
+plane.ts   — Plane REST API client (config, HTTP helpers, high-level functions, 16 tools)
 graph.ts   — Pure DAG algorithms (Kahn's sort, cycle detection, critical path, ready queue)
 widget.ts  — TUI widget for interactive graph visualization
 index.ts   — Extension entry: 10 plan-graph tools + /plan-graph command
@@ -71,7 +71,7 @@ index.ts   — Extension entry: 10 plan-graph tools + /plan-graph command
 
 ### Backend extensibility
 
-Plane is the current backend. The architecture allows adding other backends (Linear, GitHub Issues, etc.) by creating additional backend modules that export a `register*Tools(pi)` function and typed API helpers matching Plane's shape.
+Plane is the first supported backend. The architecture allows adding other backends (Linear, GitHub Issues, etc.) by creating additional backend modules that export a `register*Tools(pi)` function and typed API helpers matching Plane's shape.
 
 ## License
 

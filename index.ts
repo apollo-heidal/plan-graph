@@ -5,7 +5,7 @@
  * Each node is a task (optionally backed by a Plane work item), and each edge
  * is a "blocks" dependency mirrored to Plane's native relations API.
  *
- * Includes the full Plane REST API tool suite (17 tools) registered via
+ * Includes the full Plane REST API tool suite (16 tools) registered via
  * registerPlaneTools() from ./plane.ts.
  *
  * ── Backend support ────────────────────────────────────────────────────────
@@ -28,11 +28,10 @@
  * gray node to another gray node indicates a cycle.  The extension rejects
  * cyclic edges at insertion time, keeping the graph a valid DAG.
  *
- * Each node carries an estimated duration (weight).  The critical path is the
- * longest weighted path from any source to any sink — computed via dynamic
- * programming on the topological order: dist[v] = max(dist[v], dist[u] +
- * weight[v]).  This is the minimum possible project completion time; no amount
- * of parallelism can beat it.  Tasks on the critical path have zero slack.
+ * The critical path is the longest dependency chain from any source to any sink —
+ * computed via dynamic programming on the topological order: dist[v] = max(dist[v],
+ * dist[u] + 1). This is the minimum number of sequential task steps; no amount
+ * of parallelism can beat it. Tasks on the critical path have zero slack.
  *
  * The ready queue is the set of incomplete nodes whose predecessors are all
  * done — effectively nodes with in-degree 0 in the subgraph of incomplete
@@ -55,18 +54,18 @@
  *
  * ── Architecture ───────────────────────────────────────────────────────────
  *
- *   plane.ts  — Plane REST API client + 17 Plane tools
+ *   plane.ts  — Plane REST API client + 16 Plane tools
  *   graph.ts  — Pure DAG algorithms, no side effects
  *   widget.ts — Custom TUI widget for /plan-graph
- *   index.ts  — (this file) Extension entry: 10 plan-graph tools + 1 command
+ *   index.ts  — (this file) Extension entry: 11 plan-graph tools + 1 command
  *
  * Tools (27 total):
- *   Plane (17): plane_projects, plane_work_items, plane_get_work_item,
+ *   Plane (16): plane_projects, plane_work_items, plane_get_work_item,
  *     plane_create_work_item, plane_update_work_item, plane_states,
  *     plane_labels, plane_create_label, plane_update_label, plane_delete_label,
  *     plane_cycles, plane_modules, plane_create_comment, plane_me,
  *     plane_members, plane_search_work_items
- *   Plan-graph (10): plan_graph_init, plan_graph_add_task,
+ *   Plan-graph (11): plan_graph_init, plan_graph_add_task,
  *     plan_graph_add_dependency, plan_graph_sync, plan_graph_status,
  *     plan_graph_ready, plan_graph_critical_path, plan_graph_topo_sort,
  *     plan_graph_validate, plan_graph_update, plan_graph_export
@@ -75,16 +74,14 @@
  *   /plan-graph — interactive TUI widget
  */
 
-import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { PlanGraphWidget } from "./widget.ts";
 import {
 	type PlanGraph,
 	type PlanNode,
-	type PlanEdge,
 	criticalPath,
 	findCycle,
-	findNode,
 	getNode,
 	getReadyNodes,
 	stats,
@@ -132,6 +129,29 @@ function reconstructState(ctx: ExtensionContext): void {
 			currentGraph = details.graph;
 		}
 	}
+}
+
+function resolveNodeRef(graph: PlanGraph, ref: string, label: string): PlanNode {
+	const value = ref.trim();
+	if (value.length < 4) {
+		throw new Error(`${label} must be at least 4 characters to avoid ambiguous task IDs.`);
+	}
+
+	const exact = graph.nodes.filter((node) => node.id === value);
+	const matches = exact.length > 0
+		? exact
+		: graph.nodes.filter((node) => node.id.startsWith(value));
+
+	if (matches.length === 0) {
+		throw new Error(`${label} not found: ${value.slice(0, 8)}…`);
+	}
+	if (matches.length > 1) {
+		const options = matches
+			.map((node) => `${node.id.slice(0, 8)}… (${node.name})`)
+			.join(", ");
+		throw new Error(`${label} is ambiguous: ${value}. Matches: ${options}`);
+	}
+	return matches[0];
 }
 
 // ── Extension entry point ──────────────────────────────────────────────────
@@ -200,7 +220,7 @@ export default function (pi: ExtensionAPI) {
 		description:
 			"Add a task node to the dependency graph. " +
 			"Optionally creates a corresponding Plane work item if plane_create is true. " +
-			"Each task has a name, estimated hours, optional description, and optional assignee.",
+			"Each task has a name, optional description, and optional assignee.",
 		promptSnippet:
 			"Add a task node to the plan dependency graph (name, plane_create, assignee)",
 		promptGuidelines: [
@@ -324,25 +344,22 @@ export default function (pi: ExtensionAPI) {
 				);
 			}
 
-			const fromNode = findNode(currentGraph, params.from);
-			const toNode = findNode(currentGraph, params.to);
+			const fromNode = resolveNodeRef(currentGraph, params.from, "Blocking task");
+			const toNode = resolveNodeRef(currentGraph, params.to, "Blocked task");
 
-			if (!fromNode) throw new Error(`Task not found: ${params.from.slice(0, 8)}…`);
-			if (!toNode) throw new Error(`Task not found: ${params.to.slice(0, 8)}…`);
+			// Check for self-loop after resolving prefixes to full task IDs.
+			if (fromNode.id === toNode.id) {
+				throw new Error("A task cannot depend on itself.");
+			}
 
-			// Check for duplicate edge
+			// Check for duplicate edge after resolving prefixes to full task IDs.
 			const exists = currentGraph.edges.some(
-				(e) => e.from === params.from && e.to === params.to,
+				(e) => e.from === fromNode.id && e.to === toNode.id,
 			);
 			if (exists) {
 				throw new Error(
 					`Dependency already exists: ${fromNode.name} → ${toNode.name}`,
 				);
-			}
-
-			// Check for self-loop
-			if (params.from === params.to) {
-				throw new Error("A task cannot depend on itself.");
 			}
 
 			// Check for cycles
@@ -637,7 +654,7 @@ export default function (pi: ExtensionAPI) {
 				const cpNames = cp.path
 					.map((id) => getNode(currentGraph, id)?.name ?? id.slice(0, 8) + "…")
 					.join(" → ");
-				lines.push("", `**Critical Path:** ${cpNames}  **(**${cp.length} tasks**)**`);
+				lines.push("", `**Critical Path:** ${cpNames}  **(${cp.length} tasks)**`);
 			}
 
 			// Validation warnings
@@ -742,9 +759,9 @@ export default function (pi: ExtensionAPI) {
 			"Compute the critical path of the dependency graph. " +
 			"The critical path is the longest chain of dependent tasks — " +
 			"no amount of parallelism can complete the project faster than this path. " +
-			"Uses estimated hours as node weights.",
+			"Uses dependency length (node count) as the path weight.",
 		promptSnippet:
-			"Compute the critical path (longest weighted path in the DAG)",
+			"Compute the critical path (longest dependency chain in the DAG)",
 		promptGuidelines: [
 			"Use plan_graph_critical_path to identify the bottleneck chain.",
 			"The critical path determines the minimum possible project duration.",
@@ -922,12 +939,7 @@ export default function (pi: ExtensionAPI) {
 				throw new Error("No plan graph exists.");
 			}
 
-			const node = findNode(currentGraph, params.task_id);
-			if (!node) {
-				throw new Error(
-					`Task not found: ${params.task_id.slice(0, 8)}…`,
-				);
-			}
+			const node = resolveNodeRef(currentGraph, params.task_id, "Task");
 
 			const oldState = node.state;
 			node.state = params.state;
@@ -1158,7 +1170,7 @@ export default function (pi: ExtensionAPI) {
 		try {
 			Plane.config();
 			ctx.ui.notify(
-				"plan-graph: 27 tools (17 Plane + 10 graph) loaded, /plan-graph available",
+				"plan-graph: 27 tools (16 Plane + 11 graph) loaded, /plan-graph available",
 				"info",
 			);
 		} catch {

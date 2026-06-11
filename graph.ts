@@ -7,7 +7,7 @@
  * Mathematical foundation:
  *   - Partial order: blocking relation defines a strict partial order over tasks
  *   - Topological sort (Kahn's algorithm): O(V+E) linear extension of the poset
- *   - Critical path: longest path in weighted DAG → minimum project duration
+ *   - Critical path: longest dependency chain in DAG → minimum sequential steps
  *   - Cycle detection: DFS with white/gray/black coloring
  *   - Ready queue: incomplete nodes with in-degree 0 (unblocked work)
  */
@@ -186,7 +186,7 @@ export function findCycle(graph: PlanGraph): string[] | null {
 	return null;
 }
 
-// ── Critical path (longest path in weighted DAG) ───────────────────────────
+// ── Critical path (longest dependency chain in DAG) ────────────────────────
 
 /**
  * Compute the critical path in a DAG.

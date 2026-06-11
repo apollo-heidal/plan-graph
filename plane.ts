@@ -1,5 +1,5 @@
 /**
- * plan-graph/plane.ts — Plane REST API client + 17 Plane tools
+ * plan-graph/plane.ts — Plane REST API client + 16 Plane tools
  *
  * Consolidated from two sources:
  *   - pi extension "plane" (17 tools: projects, work items, states, labels, etc.)
@@ -589,13 +589,37 @@ export function registerPlaneTools(pi: ExtensionAPI) {
 			let projectId = params.project_id;
 
 			if (params.project_identifier && params.issue_identifier != null) {
-				// Look up by identifier
-				const byIdResult = await apiGet<Record<string, unknown>>(
-					`/workspaces/${config().workspaceSlug}/projects/${params.project_identifier}/work-items/`,
+				// Resolve readable project identifier (e.g. ENG) to project UUID first.
+				const projects = await apiGetAll<{
+					id: string;
+					identifier: string;
+					name: string;
+				}>(`/workspaces/${config().workspaceSlug}/projects/`, {}, signal);
+				const project = projects.find(
+					(p) => p.identifier.toLowerCase() === params.project_identifier!.toLowerCase(),
+				);
+				if (!project) {
+					throw new Error(`Plane project not found for identifier: ${params.project_identifier}`);
+				}
+				projectId = project.id;
+
+				// Search narrows the page set; sequence_id filter selects the exact WI number.
+				const candidates = await apiGetAll<Record<string, unknown>>(
+					`/workspaces/${config().workspaceSlug}/projects/${projectId}/work-items/`,
 					{ search: String(params.issue_identifier), expand: "state,assignees,labels" },
 					signal,
 				);
-				item = byIdResult;
+				const matches = candidates.filter(
+					(candidate) => Number(candidate.sequence_id) === params.issue_identifier,
+				);
+				if (matches.length === 0) {
+					throw new Error(`Plane work item not found: ${project.identifier}-${params.issue_identifier}`);
+				}
+				if (matches.length > 1) {
+					throw new Error(`Multiple Plane work items matched: ${project.identifier}-${params.issue_identifier}`);
+				}
+				item = matches[0];
+				item.project__identifier ??= project.identifier;
 			} else if (params.work_item_id && projectId) {
 				// Look up by UUID
 				item = await apiGet<Record<string, unknown>>(
